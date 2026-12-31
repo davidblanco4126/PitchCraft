@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Build & distribution artifacts
+dist/
+build/
+*.nvda-addon
+
+# Vendored large binary runtimes (bundled at build time by build_addon.py)
+addon/globalPlugins/pitchCraft/tesseract/
+vendor/
+
+# Diagnostics / captures / local logs
+diagnostics/
+*.log
+*.png
+*.bmp
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
