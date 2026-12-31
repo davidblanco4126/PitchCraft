@@ -260,9 +260,7 @@ class MelodyneEditor(_BaseWindow):
         rt.schedule(delay_sec, _task)
 
     def _forward_and_read(self, gesture, delay_sec: float = 0.065, prefix: str = "") -> None:
-        # Guard hasattr('send') for compatibility with add-ons like clipspeak that forward focus obj
-        if hasattr(gesture, "send"):
-            gesture.send()
+        gesture.send()
         self._schedule_note_read(delay_sec=delay_sec, prefix=prefix)
 
     # --- Navigation & Editing (pass straight to Melodyne + read result) ---
@@ -314,8 +312,7 @@ class MelodyneEditor(_BaseWindow):
     )
     def script_undo(self, gesture) -> None:
         if self._editing_text:
-            if hasattr(gesture, "send"):
-                gesture.send()
+            gesture.send()
             return
         self._forward_and_read(gesture, delay_sec=0.11, prefix="Deshacer")
 
@@ -326,8 +323,7 @@ class MelodyneEditor(_BaseWindow):
     )
     def script_redo(self, gesture) -> None:
         if self._editing_text:
-            if hasattr(gesture, "send"):
-                gesture.send()
+            gesture.send()
             return
         self._forward_and_read(gesture, delay_sec=0.11, prefix="Rehacer")
 
@@ -338,8 +334,7 @@ class MelodyneEditor(_BaseWindow):
     )
     def script_selectAll(self, gesture) -> None:
         if self._editing_text:
-            if hasattr(gesture, "send"):
-                gesture.send()
+            gesture.send()
             return
         self._forward_and_read(gesture, delay_sec=0.09, prefix="Todo seleccionado")
 
@@ -350,8 +345,7 @@ class MelodyneEditor(_BaseWindow):
     )
     def script_deleteNote(self, gesture) -> None:
         if self._editing_text:
-            if hasattr(gesture, "send"):
-                gesture.send()
+            gesture.send()
             return
         self._forward_and_read(gesture, delay_sec=0.09, prefix="Eliminado")
 
@@ -407,11 +401,9 @@ class MelodyneEditor(_BaseWindow):
     )
     def script_enter(self, gesture) -> None:
         if self._internal_inject:
-            if hasattr(gesture, "send"):
-                gesture.send()
-            return
-        if hasattr(gesture, "send"):
             gesture.send()
+            return
+        gesture.send()
         if self._editing_text:
             self._editing_text = False
             self._schedule_note_read(delay_sec=0.10)
@@ -434,14 +426,13 @@ class MelodyneEditor(_BaseWindow):
     # --- Query, Quick-Tune & Diagnostics Commands (PitchCraft) ---
 
     @scriptHandler.script(
-        description="Afinar la nota (o selección) al valor afinado más cercano (0 cents)",
+        description="Afinar la nota seleccionada al valor afinado más cercano (0 cents)",
         category=ADDON_CATEGORY,
         gestures=["kb:a", "kb:NVDA+shift+a"],
     )
     def script_snapPitchZero(self, gesture) -> None:
-        if self._editing_text and getattr(gesture, "mainKeyName", "") == "a" and not getattr(gesture, "modifierNames", None):
-            if hasattr(gesture, "send"):
-                gesture.send()
+        if self._editing_text and gesture.mainKeyName == "a" and not gesture.modifierNames:
+            gesture.send()
             return
         rt = _get_runtime()
         hwnd = self._target_hwnd()
@@ -460,6 +451,9 @@ class MelodyneEditor(_BaseWindow):
             before = read_note_fast(frame, rt.ocr, layout, notation=rt.config.notation)
             if before.state == "empty":
                 _speak_threadsafe("Sin selección", cancel=True)
+                return
+            if before.state == "multi":
+                _speak_threadsafe("Afinación rápida solo funciona en una nota", cancel=True)
                 return
             if before.state == "single" and before.cents == 0 and before.pitch:
                 _speak_threadsafe(f"{speakable_note(before.pitch)}, ya está afinada", cancel=True)
@@ -489,9 +483,7 @@ class MelodyneEditor(_BaseWindow):
             after = read_note_fast(after_frame, rt.ocr, notation=rt.config.notation)
             if not rt.is_latest(seq):
                 return
-            if after.state == "multi":
-                _speak_threadsafe("Notas afinadas a 0 cents", cancel=True)
-            elif after.state == "single" and after.pitch:
+            if after.state == "single" and after.pitch:
                 _speak_threadsafe(after.format_short(), cancel=True)
             else:
                 _speak_threadsafe("Afinada", cancel=True)
