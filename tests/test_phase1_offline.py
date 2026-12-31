@@ -22,13 +22,14 @@ from pitchCraft.parsers import (  # noqa: E402
     parse_unit_value,
 )
 from pitchCraft.plist_reader import load_melodyne_config  # noqa: E402
-from pitchCraft.win_capture import Frame  # noqa: E402
+from pitchCraft.win_capture import Frame, _INPUT  # noqa: E402
 from pitchCraft.ocr_engine import TesseractEngine  # noqa: E402
 from pitchCraft.inspector import (  # noqa: E402
     DetectedLayout,
     _has_leading_minus_dash,
     _ocr_number_box,
     detect_layout,
+    get_cents_box,
     read_header,
     read_inspector_full,
     read_note_fast,
@@ -72,6 +73,8 @@ def test_parsers() -> None:
     assert cents_from_freq(209.0, "Sol# 3") == 11
     assert cents_from_freq(209.6, "Sol# 3") == 16
     assert cents_from_freq(227.6, "Sib 3") == -41
+    import ctypes
+    assert ctypes.sizeof(_INPUT) == 40, f"Unexpected x64 INPUT struct size: {ctypes.sizeof(_INPUT)}"
     assert parse_note_name("DoF 3") == ("single", "Do# 3")
     assert parse_note_name("Sal 3") == ("single", "Sol 3")
     print("[PASS] test_parsers")
@@ -245,6 +248,8 @@ def test_real_capture_ocr() -> None:
             print(f"  Diag4 toolbar fallback: {tb_fast.format_short()!r} (source={tb_fast.source})")
             assert tb_fast.source == "toolbar"
             assert tb_fast.format_short() == "Sol sostenido 3, -41", tb_fast
+            assert get_cents_box(d4layout) == d4layout.inspector_boxes[1]
+            assert get_cents_box(tb_only_layout)[0] == 632
 
         print("[PASS] test_real_capture_ocr")
     finally:

@@ -31,14 +31,15 @@ except ImportError:
     _IN_NVDA = False
 
 from .diagnostics import save_diagnostic_report
-from .inspector import detect_layout, read_header, read_inspector_full, read_note_fast
+from .inspector import detect_layout, get_cents_box, read_header, read_inspector_full, read_note_fast
 from .ocr_engine import TesseractEngine
+from .parsers import speakable_note
 from .plist_reader import (
     MelodyneConfig,
     REREAD_AFTER_COMMANDS,
     load_melodyne_config,
 )
-from .win_capture import capture_window, find_gn_child, is_window_valid
+from .win_capture import capture_window, edit_client_box_value, find_gn_child, is_window_valid
 
 if _IN_NVDA:
     _BaseWindow = Window
@@ -171,6 +172,7 @@ class MelodyneEditor(_BaseWindow):
     def initOverlayClass(self) -> None:
         self._melodyne_hwnd: Optional[int] = find_gn_child(self.windowHandle)
         self._editing_text: bool = False
+        self._internal_inject: bool = False
 
     def _target_hwnd(self) -> Optional[int]:
         if self._melodyne_hwnd and is_window_valid(self._melodyne_hwnd):
@@ -401,7 +403,12 @@ class MelodyneEditor(_BaseWindow):
         gestures=["kb:enter"],
     )
     def script_enter(self, gesture) -> None:
-        gesture.send()
+        if self._internal_inject:
+            if hasattr(gesture, "send"):
+                gesture.send()
+            return
+        if hasattr(gesture, "send"):
+            gesture.send()
         if self._editing_text:
             self._editing_text = False
             self._schedule_note_read(delay_sec=0.10)
@@ -421,7 +428,73 @@ class MelodyneEditor(_BaseWindow):
         if was_editing:
             self._schedule_note_read(delay_sec=0.08)
 
-    # --- Query & Diagnostics Commands (Melodyne Access) ---
+    # --- Query, Quick-Tune & Diagnostics Commands (PitchCraft) ---
+
+    @scriptHandler.script(
+        description="Afinar la nota (o selección) al valor afinado más cercano (0 cents)",
+        category=ADDON_CATEGORY,
+        gestures=["kb:a", "kb:NVDA+shift+a"],
+    )
+    def script_snapPitchZero(self, gesture) -> None:
+        if self._editing_text and getattr(gesture, "mainKeyName", "") == "a" and not getattr(gesture, "modifierNames", None):
+            if hasattr(gesture, "send"):
+                gesture.send()
+            return
+        rt = _get_runtime()
+        hwnd = self._target_hwnd()
+        if not hwnd:
+            ui.message("No se encontró la ventana de Melodyne")
+            return
+
+        def _task(seq: int) -> None:
+            frame = capture_window(hwnd)
+            if not rt.is_latest(seq) or not self._still_focused():
+                return
+            if frame is None:
+                _speak_threadsafe("No se pudo capturar Melodyne", cancel=True)
+                return
+            layout = detect_layout(frame)
+            before = read_note_fast(frame, rt.ocr, layout, notation=rt.config.notation)
+            if before.state == "empty":
+                _speak_threadsafe("Sin selección", cancel=True)
+                return
+            if before.state == "single" and before.cents == 0 and before.pitch:
+                _speak_threadsafe(f"{speakable_note(before.pitch)}, ya está afinada", cancel=True)
+                return
+
+            cbox = get_cents_box(layout)
+            cx = (cbox[0] + cbox[2]) // 2
+            cy = (cbox[1] + cbox[3]) // 2
+
+            self._internal_inject = True
+            try:
+                ok = edit_client_box_value(hwnd, cx, cy, "0")
+            finally:
+                time.sleep(0.03)
+                self._internal_inject = False
+
+            if not ok:
+                _speak_threadsafe("No se pudo afinar la nota", cancel=True)
+                return
+
+            time.sleep(0.09)
+            if not rt.is_latest(seq) or not self._still_focused():
+                return
+            after_frame = capture_window(hwnd)
+            if after_frame is None:
+                _speak_threadsafe("Afinada", cancel=True)
+                return
+            after = read_note_fast(after_frame, rt.ocr, notation=rt.config.notation)
+            if not rt.is_latest(seq) or not self._still_focused():
+                return
+            if after.state == "multi":
+                _speak_threadsafe("Notas afinadas a 0 cents", cancel=True)
+            elif after.state == "single" and after.pitch:
+                _speak_threadsafe(after.format_short(), cancel=True)
+            else:
+                _speak_threadsafe("Afinada", cancel=True)
+
+        rt.schedule(0.01, _task)
 
     @scriptHandler.script(
         description="Leer nota y desviación actual en Melodyne",

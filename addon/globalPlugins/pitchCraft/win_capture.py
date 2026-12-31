@@ -53,6 +53,69 @@ user32.SendMessageTimeoutW.argtypes = [
     ctypes.POINTER(ctypes.c_size_t),
 ]
 user32.SendMessageTimeoutW.restype = ctypes.c_size_t
+user32.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+user32.ClientToScreen.restype = wintypes.BOOL
+user32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
+user32.GetCursorPos.restype = wintypes.BOOL
+user32.SetCursorPos.argtypes = [ctypes.c_int, ctypes.c_int]
+user32.SetCursorPos.restype = wintypes.BOOL
+
+INPUT_MOUSE = 0
+INPUT_KEYBOARD = 1
+MOUSEEVENTF_LEFTDOWN = 0x0002
+MOUSEEVENTF_LEFTUP = 0x0004
+KEYEVENTF_KEYUP = 0x0002
+KEYEVENTF_UNICODE = 0x0004
+VK_RETURN = 0x0D
+
+
+class _MOUSEINPUT(ctypes.Structure):
+    _fields_ = [
+        ("dx", wintypes.LONG),
+        ("dy", wintypes.LONG),
+        ("mouseData", wintypes.DWORD),
+        ("dwFlags", wintypes.DWORD),
+        ("time", wintypes.DWORD),
+        ("dwExtraInfo", ctypes.c_size_t),
+    ]
+
+
+class _KEYBDINPUT(ctypes.Structure):
+    _fields_ = [
+        ("wVk", wintypes.WORD),
+        ("wScan", wintypes.WORD),
+        ("dwFlags", wintypes.DWORD),
+        ("time", wintypes.DWORD),
+        ("dwExtraInfo", ctypes.c_size_t),
+    ]
+
+
+class _HARDWAREINPUT(ctypes.Structure):
+    _fields_ = [
+        ("uMsg", wintypes.DWORD),
+        ("wParamL", wintypes.WORD),
+        ("wParamH", wintypes.WORD),
+    ]
+
+
+class _INPUT_UNION(ctypes.Union):
+    _fields_ = [
+        ("mi", _MOUSEINPUT),
+        ("ki", _KEYBDINPUT),
+        ("hi", _HARDWAREINPUT),
+    ]
+
+
+class _INPUT(ctypes.Structure):
+    _anonymous_ = ("_u",)
+    _fields_ = [
+        ("type", wintypes.DWORD),
+        ("_u", _INPUT_UNION),
+    ]
+
+
+user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(_INPUT), ctypes.c_int]
+user32.SendInput.restype = wintypes.UINT
 
 try:
     user32.GetDpiForWindow.argtypes = [wintypes.HWND]
@@ -501,3 +564,67 @@ def capture_window(hwnd: int) -> Optional[Frame]:
         return frame
 
     return frame
+
+
+def _send_inputs(items: List[_INPUT]) -> int:
+    arr = (_INPUT * len(items))(*items)
+    return int(user32.SendInput(len(items), arr, ctypes.sizeof(_INPUT)))
+
+
+def _mouse_event(flags: int) -> _INPUT:
+    inp = _INPUT()
+    inp.type = INPUT_MOUSE
+    inp.mi.dwFlags = flags
+    return inp
+
+
+def _key_unicode(ch: str, keyup: bool = False) -> _INPUT:
+    inp = _INPUT()
+    inp.type = INPUT_KEYBOARD
+    inp.ki.wVk = 0
+    inp.ki.wScan = ord(ch)
+    inp.ki.dwFlags = KEYEVENTF_UNICODE | (KEYEVENTF_KEYUP if keyup else 0)
+    return inp
+
+
+def _key_vk(vk: int, keyup: bool = False) -> _INPUT:
+    inp = _INPUT()
+    inp.type = INPUT_KEYBOARD
+    inp.ki.wVk = vk
+    inp.ki.dwFlags = KEYEVENTF_KEYUP if keyup else 0
+    return inp
+
+
+def edit_client_box_value(hwnd: int, cx: int, cy: int, value_text: str) -> bool:
+    """Double-click a Melodyne numeric box at client (cx, cy), type value_text and press Enter.
+
+    Saves and immediately restores the user's cursor position.
+    """
+    if not is_window_valid(hwnd):
+        return False
+    pt = wintypes.POINT(int(cx), int(cy))
+    if not user32.ClientToScreen(hwnd, ctypes.byref(pt)):
+        return False
+    old_pt = wintypes.POINT()
+    has_old = bool(user32.GetCursorPos(ctypes.byref(old_pt)))
+    try:
+        user32.SetCursorPos(pt.x, pt.y)
+        time.sleep(0.015)
+        # Double-click opens Melodyne's inline text editor with the current value selected
+        _send_inputs([_mouse_event(MOUSEEVENTF_LEFTDOWN), _mouse_event(MOUSEEVENTF_LEFTUP)])
+        time.sleep(0.025)
+        _send_inputs([_mouse_event(MOUSEEVENTF_LEFTDOWN), _mouse_event(MOUSEEVENTF_LEFTUP)])
+        time.sleep(0.055)
+
+        seq: List[_INPUT] = []
+        for ch in value_text:
+            seq.append(_key_unicode(ch, keyup=False))
+            seq.append(_key_unicode(ch, keyup=True))
+        if seq:
+            _send_inputs(seq)
+            time.sleep(0.020)
+        _send_inputs([_key_vk(VK_RETURN, keyup=False), _key_vk(VK_RETURN, keyup=True)])
+        return True
+    finally:
+        if has_old:
+            user32.SetCursorPos(old_pt.x, old_pt.y)

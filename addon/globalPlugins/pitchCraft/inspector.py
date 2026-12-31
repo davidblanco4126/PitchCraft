@@ -346,6 +346,16 @@ def _ocr_number_box(
     return text
 
 
+def get_cents_box(layout: DetectedLayout) -> Rect:
+    """Return the clickable client rect of the Cents deviation field (Inspector or Toolbar)."""
+    if layout.inspector_visible and len(layout.inspector_boxes) >= 2:
+        return layout.inspector_boxes[1]
+    edit_boxes = [b for b in layout.toolbar_boxes if b[0] >= 480]
+    if len(edit_boxes) >= 2:
+        return _normalize_toolbar_edit_rect(edit_boxes[1])
+    return _normalize_toolbar_edit_rect((632, layout.toolbar_y1, 704, layout.toolbar_y2))
+
+
 def read_note_fast(
     frame: Frame,
     ocr: TesseractEngine,

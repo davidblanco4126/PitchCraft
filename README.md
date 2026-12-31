@@ -2,8 +2,9 @@
 
 Accesibilidad nativa, rápida y autónoma para **Celemony Melodyne 5 (VST3/ARA2 en REAPER y otros DAWs)** diseñada para productores musicales ciegos que usan **NVDA**.
 
-## Características actuales (v0.2.0 — Base Fase 1 consolidada)
+## Características actuales (v0.2.1 — Base Fase 1 consolidada)
 - **100% autónomo dentro de NVDA:** sin puente Lua en REAPER, sin `.exe` externo y sin conflictos con OSARA ni con `appModules/reaper.py`.
+- **Afinación rápida en una tecla (`A` / `NVDA+Shift+A`):** lleva la nota (o selección múltiple) instantáneamente a `0 ct` (semitono afinado más cercano) en un solo paso deshacible con `Ctrl+Z`.
 - **Cero disparos fuera de Melodyne:** el `GlobalPlugin` no registra gestos globales; los comandos viven exclusivamente en el overlay de la ventana `GNEmbedded*` de Melodyne.
 - **Captura rápida y amigable con ASIO de baja latencia:** `BitBlt` (~8–15 ms) con fallback automático a `PrintWindow`, escalado bilineal 3x y `libtesseract-5` en proceso vía `ctypes` (~13–17 ms por lectura de nota) sin `subprocess` ni OpenCV/SciPy.
 - **Validación acústica matemática (Hz + cents):** cruza la frecuencia en Hz con los cents y los píxeles del signo menos para evitar falsas lecturas de notas (`Sol#`/`Do#`/`Do`) y signos negativos (`-1`, `-5`, `-7`, `-9`, `-11`, `+11`).
