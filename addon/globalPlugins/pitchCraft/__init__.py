@@ -221,6 +221,9 @@ class MelodyneEditor(_BaseWindow):
         rt.schedule(0.06, _announce)
 
     def event_loseFocus(self) -> None:
+        if self._internal_inject:
+            super().event_loseFocus()
+            return
         self._editing_text = False
         _get_runtime().cancel_pending()
         super().event_loseFocus()
@@ -469,23 +472,22 @@ class MelodyneEditor(_BaseWindow):
             self._internal_inject = True
             try:
                 ok = edit_client_box_value(hwnd, cx, cy, "0")
+                time.sleep(0.12)
             finally:
-                time.sleep(0.03)
                 self._internal_inject = False
 
             if not ok:
                 _speak_threadsafe("No se pudo afinar la nota", cancel=True)
                 return
 
-            time.sleep(0.09)
-            if not rt.is_latest(seq) or not self._still_focused():
+            if not rt.is_latest(seq):
                 return
             after_frame = capture_window(hwnd)
             if after_frame is None:
                 _speak_threadsafe("Afinada", cancel=True)
                 return
             after = read_note_fast(after_frame, rt.ocr, notation=rt.config.notation)
-            if not rt.is_latest(seq) or not self._still_focused():
+            if not rt.is_latest(seq):
                 return
             if after.state == "multi":
                 _speak_threadsafe("Notas afinadas a 0 cents", cancel=True)

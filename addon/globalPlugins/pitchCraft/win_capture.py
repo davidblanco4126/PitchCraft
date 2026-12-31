@@ -116,6 +116,25 @@ class _INPUT(ctypes.Structure):
 
 user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(_INPUT), ctypes.c_int]
 user32.SendInput.restype = wintypes.UINT
+user32.MapVirtualKeyW.argtypes = [wintypes.UINT, wintypes.UINT]
+user32.MapVirtualKeyW.restype = wintypes.UINT
+
+# Virtual-key table for numeric text entry (Celemony GNEmbedded ignores VK_PACKET / KEYEVENTF_UNICODE)
+_CHAR_TO_VK = {
+    "0": 0x30,
+    "1": 0x31,
+    "2": 0x32,
+    "3": 0x33,
+    "4": 0x34,
+    "5": 0x35,
+    "6": 0x36,
+    "7": 0x37,
+    "8": 0x38,
+    "9": 0x39,
+    "-": 0xBD,  # VK_OEM_MINUS
+    "+": 0xBB,  # VK_OEM_PLUS
+    ".": 0xBE,  # VK_OEM_PERIOD
+}
 
 try:
     user32.GetDpiForWindow.argtypes = [wintypes.HWND]
@@ -591,6 +610,7 @@ def _key_vk(vk: int, keyup: bool = False) -> _INPUT:
     inp = _INPUT()
     inp.type = INPUT_KEYBOARD
     inp.ki.wVk = vk
+    inp.ki.wScan = user32.MapVirtualKeyW(vk, 0)
     inp.ki.dwFlags = KEYEVENTF_KEYUP if keyup else 0
     return inp
 
@@ -598,6 +618,7 @@ def _key_vk(vk: int, keyup: bool = False) -> _INPUT:
 def edit_client_box_value(hwnd: int, cx: int, cy: int, value_text: str) -> bool:
     """Double-click a Melodyne numeric box at client (cx, cy), type value_text and press Enter.
 
+    Uses hardware virtual keys (with scan codes) because Celemony GNEmbedded ignores KEYEVENTF_UNICODE.
     Saves and immediately restores the user's cursor position.
     """
     if not is_window_valid(hwnd):
@@ -609,20 +630,21 @@ def edit_client_box_value(hwnd: int, cx: int, cy: int, value_text: str) -> bool:
     has_old = bool(user32.GetCursorPos(ctypes.byref(old_pt)))
     try:
         user32.SetCursorPos(pt.x, pt.y)
-        time.sleep(0.015)
+        time.sleep(0.020)
         # Double-click opens Melodyne's inline text editor with the current value selected
         _send_inputs([_mouse_event(MOUSEEVENTF_LEFTDOWN), _mouse_event(MOUSEEVENTF_LEFTUP)])
-        time.sleep(0.025)
+        time.sleep(0.040)
         _send_inputs([_mouse_event(MOUSEEVENTF_LEFTDOWN), _mouse_event(MOUSEEVENTF_LEFTUP)])
-        time.sleep(0.055)
+        time.sleep(0.110)
 
-        seq: List[_INPUT] = []
         for ch in value_text:
-            seq.append(_key_unicode(ch, keyup=False))
-            seq.append(_key_unicode(ch, keyup=True))
-        if seq:
-            _send_inputs(seq)
-            time.sleep(0.020)
+            vk = _CHAR_TO_VK.get(ch)
+            if vk is not None:
+                _send_inputs([_key_vk(vk, keyup=False), _key_vk(vk, keyup=True)])
+            else:
+                _send_inputs([_key_unicode(ch, keyup=False), _key_unicode(ch, keyup=True)])
+            time.sleep(0.025)
+        time.sleep(0.025)
         _send_inputs([_key_vk(VK_RETURN, keyup=False), _key_vk(VK_RETURN, keyup=True)])
         return True
     finally:
